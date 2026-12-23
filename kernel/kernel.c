@@ -3,7 +3,7 @@
 #include "limine.h"
 
 __attribute__((used, section(".requests")))
-static volatile LIMINE_BASE_REVISION(3);
+static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(3);
 __attribute__((used, section(".requests")))
 static volatile struct limine_framebuffer_request fb_req = {
   .id = LIMINE_FRAMEBUFFER_REQUEST_ID, .revision = 0
