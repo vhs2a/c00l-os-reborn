@@ -17,7 +17,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential xorriso mtools git make
+          sudo apt-get install -y build-essential xorriso mtools git make qemu-system-x86
       - name: Get Limine
         run: |
           git clone --depth=1 --branch=v8.x-binary https://github.com/limine-bootloader/limine.git limine
@@ -42,6 +42,19 @@ jobs:
             -efi-boot-part --efi-boot-image --protective-msdos-label \
             build/iso_root -o build/c00l_OS.iso
           ./limine/limine bios-install build/c00l_OS.iso
+      - name: Smoke-test ISO with QEMU TCG
+        run: |
+          set +e
+          timeout 25s qemu-system-x86_64 -machine pc,accel=tcg -m 256M \
+            -cdrom build/c00l_OS.iso -boot d -display none -serial stdio \
+            -monitor none -no-reboot > build/qemu-serial.log 2>&1
+          qemu_status=$?
+          set -e
+          cat build/qemu-serial.log
+          if ! grep -q "C00L_OS: desktop rendered; kernel halted" build/qemu-serial.log; then
+            echo "Kernel did not reach the desktop. QEMU exit: $qemu_status"
+            exit 1
+          fi
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
