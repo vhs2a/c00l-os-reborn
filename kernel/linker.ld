@@ -3,6 +3,11 @@ SECTIONS {
   . = 0xffffffff80000000;
   .text : ALIGN(4K) { *(.text .text.*) }
   .rodata : ALIGN(4K) { *(.rodata .rodata.*) }
+  .requests : ALIGN(8) {
+    KEEP(*(.requests_start))
+    KEEP(*(.requests))
+    KEEP(*(.requests_end))
+  }
   .data : ALIGN(4K) { *(.data .data.*) }
   .bss : ALIGN(4K) { *(COMMON) *(.bss .bss.*) }
 }
