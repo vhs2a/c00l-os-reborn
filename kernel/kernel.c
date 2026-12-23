@@ -2,16 +2,36 @@
 #include <stddef.h>
 #include "limine.h"
 
-__attribute__((used, section(".requests")))
-static volatile LIMINE_BASE_REVISION(3)
-__attribute__((used, section(".requests")))
+__attribute__((used, section(".limine_requests")))
+static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(3);
+__attribute__((used, section(".limine_requests")))
 static volatile struct limine_framebuffer_request fb_req = {
-  .id = LIMINE_FRAMEBUFFER_REQUEST, .revision = 0
+  .id = LIMINE_FRAMEBUFFER_REQUEST_ID, .revision = 0
 };
-__attribute__((used, section(".requests_start")))
+__attribute__((used, section(".limine_requests_start")))
 static volatile LIMINE_REQUESTS_START_MARKER;
-__attribute__((used, section(".requests_end")))
+__attribute__((used, section(".limine_requests_end")))
 static volatile LIMINE_REQUESTS_END_MARKER;
+
+static inline void outb(uint16_t port, uint8_t value) {
+  __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+static void serial_init(void) {
+  outb(0x3f9, 0x00); outb(0x3fb, 0x80);
+  outb(0x3f8, 0x03); outb(0x3f9, 0x00);
+  outb(0x3fb, 0x03); outb(0x3fa, 0xc7); outb(0x3fc, 0x0b);
+}
+static void serial_write(const char *s) {
+  for (; *s; ++s) {
+    while ((inb(0x3fd) & 0x20) == 0) { }
+    outb(0x3f8, (uint8_t)*s);
+  }
+}
+static inline uint8_t inb(uint16_t port) {
+  uint8_t value;
+  __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+  return value;
+}
 
 static void rect(struct limine_framebuffer *fb, uint64_t x, uint64_t y,
                  uint64_t w, uint64_t h, uint32_t c) {
@@ -53,7 +73,14 @@ static void label(struct limine_framebuffer *f,int x,int y,const char *s,uint32_
   }
 }
 void kmain(void) {
+  serial_init();
+  serial_write("C00L_OS: kernel entry\r\n");
+  if (!LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision)) {
+    serial_write("C00L_OS: unsupported Limine base revision\r\n");
+    for (;;) __asm__ volatile ("hlt");
+  }
   if(fb_req.response && fb_req.response->framebuffer_count) {
+    serial_write("C00L_OS: framebuffer received\r\n");
     struct limine_framebuffer *f=fb_req.response->framebuffers[0];
     const uint32_t red=0xE00018,white=0xFFFFFF,gray=0x202020,black=0;
     rect(f,0,0,f->width,f->height,black);
@@ -77,5 +104,6 @@ void kmain(void) {
       label(f,24,py+30,"NATIVE OS EARLY BUILD",white);
     }
   }
+  serial_write("C00L_OS: desktop rendered; kernel halted\r\n");
   for(;;) __asm__ volatile("hlt");
 }
