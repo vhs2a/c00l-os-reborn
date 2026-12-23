@@ -1,0 +1,51 @@
+name: Build c00l_OS ISO
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential xorriso mtools git make
+      - name: Get Limine
+        run: |
+          git clone --depth=1 --branch=v8.x-binary https://github.com/limine-bootloader/limine.git limine
+          make -C limine
+      - name: Compile kernel
+        run: |
+          mkdir -p build/iso_root/boot
+          gcc -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding \
+            -fno-stack-protector -fno-pic -fno-pie -m64 -mno-red-zone \
+            -mcmodel=kernel -fno-asynchronous-unwind-tables \
+            -Ilimine -c kernel/kernel.c -o build/kernel.o
+          ld -nostdlib -static -z max-page-size=0x1000 \
+            -T kernel/linker.ld build/kernel.o -o build/c00l_OS.elf
+          cp build/c00l_OS.elf build/iso_root/boot/c00l_OS.elf
+          cp boot/limine.conf build/iso_root/limine.conf
+          cp limine/limine-bios.sys limine/limine-bios-cd.bin \
+             limine/limine-uefi-cd.bin build/iso_root/
+      - name: Assemble BIOS/UEFI ISO
+        run: |
+          xorriso -as mkisofs -b limine-bios-cd.bin -no-emul-boot \
+            -boot-load-size 4 -boot-info-table --efi-boot limine-uefi-cd.bin \
+            -efi-boot-part --efi-boot-image --protective-msdos-label \
+            build/iso_root -o build/c00l_OS.iso
+          ./limine/limine bios-install build/c00l_OS.iso
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: c00l-os-iso
+          path: build/c00l_OS.iso
+          if-no-files-found: error
+          retention-days: 30
