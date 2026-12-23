@@ -21,16 +21,16 @@ static void serial_init(void) {
   outb(0x3f8, 0x03); outb(0x3f9, 0x00);
   outb(0x3fb, 0x03); outb(0x3fa, 0xc7); outb(0x3fc, 0x0b);
 }
+static inline uint8_t inb(uint16_t port) {
+  uint8_t value;
+  __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+  return value;
+}
 static void serial_write(const char *s) {
   for (; *s; ++s) {
     while ((inb(0x3fd) & 0x20) == 0) { }
     outb(0x3f8, (uint8_t)*s);
   }
-}
-static inline uint8_t inb(uint16_t port) {
-  uint8_t value;
-  __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
-  return value;
 }
 
 static void rect(struct limine_framebuffer *fb, uint64_t x, uint64_t y,
